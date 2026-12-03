@@ -5,11 +5,11 @@ import { Button } from "@/components/ui/Button";
 import { cancelOrder } from "@/app/sales/actions";
 import { clearCart } from "@/app/sales/order/new/OrderBuilder";
 
-/** Removes the placed cart from localStorage once the order page is shown. */
-export function ClearCart({ customerId }: { customerId: string }) {
+/** Removes the placed cart from localStorage once the order page is shown, unless it was already rotated. */
+export function ClearCart({ customerId, clientId }: { customerId: string; clientId: string | null }) {
   useEffect(() => {
-    clearCart(customerId);
-  }, [customerId]);
+    clearCart(customerId, clientId);
+  }, [customerId, clientId]);
   return null;
 }
 

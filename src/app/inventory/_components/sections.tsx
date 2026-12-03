@@ -111,7 +111,15 @@ export async function PackingSection() {
   const { packing } = await getOverview();
   return (
     <Card>
-      <CardHeader title="Waiting to be packed" description={`${packing.length} order${packing.length === 1 ? "" : "s"} confirmed or in packing`} />
+      <CardHeader
+        title="Waiting to be packed"
+        description={`${packing.length} order${packing.length === 1 ? "" : "s"} confirmed or in packing`}
+        actions={
+          <Link href="/inventory/packing" className={linkCls}>
+            Open packing
+          </Link>
+        }
+      />
       {packing.length === 0 ? (
         <div className="p-4 md:p-5">
           <EmptyState icon={PackageOpen} title="Packing queue is clear" description="Confirmed orders will show up here." />
@@ -119,7 +127,8 @@ export async function PackingSection() {
       ) : (
         <ul className="max-h-96 divide-y divide-border overflow-auto">
           {packing.map((o) => (
-            <li key={o.id} className={cn("flex items-center gap-3 px-4 py-2.5 text-sm md:px-5", rowHover)}>
+            <li key={o.id}>
+              <Link href="/inventory/packing" className={cn("flex items-center gap-3 px-4 py-2.5 text-sm md:px-5", rowHover)}>
               <span className="w-14 shrink-0 font-medium tabular-nums text-fg">#{o.order_no}</span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-fg" title={o.shop_name}>
@@ -133,6 +142,7 @@ export async function PackingSection() {
               <span className="w-10 shrink-0 text-right text-xs text-muted tabular-nums" title={istDateTime(o.created_at)}>
                 {age(o.created_at)}
               </span>
+              </Link>
             </li>
           ))}
         </ul>

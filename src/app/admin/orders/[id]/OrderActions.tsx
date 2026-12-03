@@ -129,15 +129,13 @@ export function NextAction({ orderId, status, grandTotal, items }: Props) {
       );
       break;
     case "invoiced":
-    case "delivery_failed":
       body = (
         <form className="space-y-3" onSubmit={submit((f) => dispatchOne(orderId, String(f.get("vehicle") ?? ""), String(f.get("driver") ?? "")))}>
-          {status === "delivery_failed" && <p className="text-[13px] text-fg-2">Re-dispatch takes the goods out of stock again and re-posts the invoice debit.</p>}
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Vehicle no."><Input name="vehicle" required maxLength={15} autoComplete="off" placeholder="KL07AB1234" /></Field>
             <Field label="Driver"><Input name="driver" required maxLength={80} autoComplete="off" /></Field>
           </div>
-          <Button type="submit" disabled={pending} loading={pending}>{status === "invoiced" ? "Dispatch" : "Re-dispatch"}</Button>
+          <Button type="submit" disabled={pending} loading={pending}>Dispatch</Button>
         </form>
       );
       break;

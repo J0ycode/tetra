@@ -51,11 +51,24 @@ export default async function Page({ params }: PageProps<"/admin/orders/[id]/inv
   if (!z.uuid().safeParse(id).success) notFound();
 
   const [order, company] = await Promise.all([getOrder(id), getCompany()]);
-  if (!order || !order.invoice || !INVOICED_OR_LATER.includes(order.status) || !company) notFound();
+  if (!order || !order.invoice || !INVOICED_OR_LATER.includes(order.status)) notFound();
 
   const inv = order.invoice;
   const inter = order.is_interstate;
-  const c = order.customer;
+  // Print from the snapshot frozen at invoice time; live master data only fills gaps.
+  const c = {
+    shop_name: inv.buyer_name ?? order.customer.shop_name,
+    contact_name: inv.buyer_name != null ? inv.buyer_contact : order.customer.contact_name,
+    address: inv.buyer_name != null ? inv.buyer_address : order.customer.address,
+    phone: inv.buyer_name != null ? inv.buyer_phone : order.customer.phone,
+    gstin: inv.buyer_name != null ? inv.buyer_gstin : order.customer.gstin,
+    state_code: inv.buyer_state_code ?? order.customer.state_code,
+    credit_days: order.customer.credit_days,
+  };
+  const s = inv.supplier_name != null
+    ? { name: inv.supplier_name, address: inv.supplier_address, gstin: inv.supplier_gstin, state_code: inv.supplier_state_code ?? company?.state_code ?? "", phone: inv.supplier_phone }
+    : company;
+  if (!s) notFound();
   const invDate = new Date(inv.created_at).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
   const due = new Date(new Date(inv.created_at).getTime() + c.credit_days * 86400000).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
 
@@ -80,10 +93,10 @@ export default async function Page({ params }: PageProps<"/admin/orders/[id]/inv
       <article className="print-sheet mx-auto max-w-[210mm] bg-white p-[10mm] text-[11px] leading-snug text-black shadow-sm">
         <header className="flex items-start justify-between gap-4 border-b-2 border-black pb-2">
           <div>
-            <h1 className="text-lg font-bold">{company.name}</h1>
-            {company.address && <p>{company.address}</p>}
-            <p>GSTIN: {company.gstin ?? "-"} · State: {stateName(company.state_code)}</p>
-            {company.phone && <p>Phone: {company.phone}</p>}
+            <h1 className="text-lg font-bold">{s.name}</h1>
+            {s.address && <p>{s.address}</p>}
+            <p>GSTIN: {s.gstin ?? "-"} · State: {stateName(s.state_code)}</p>
+            {s.phone && <p>Phone: {s.phone}</p>}
           </div>
           <div className="text-right">
             <p className="text-base font-bold tracking-wide">TAX INVOICE</p>
@@ -194,7 +207,7 @@ export default async function Page({ params }: PageProps<"/admin/orders/[id]/inv
             <p>Payment due by {due}. Goods once sold are subject to return policy; corrections only by credit note.</p>
           </div>
           <div className="text-right">
-            <p>For {company.name}</p>
+            <p>For {s.name}</p>
             <p className="mt-10">Authorised signatory</p>
           </div>
         </footer>

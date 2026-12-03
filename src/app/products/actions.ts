@@ -48,7 +48,7 @@ export async function uploadProductPhoto(form: FormData): Promise<{ url: string 
 }
 
 export async function saveProduct(id: string | null, _: string | null, form: FormData): Promise<string | null> {
-  await requireRole("admin", "inventory");
+  const profile = await requireRole("admin", "inventory");
   const fields = Object.fromEntries([...form.entries()].filter(([k]) => k !== "images"));
   const parsed = schema.safeParse(fields);
   if (!parsed.success) return parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
@@ -70,6 +70,12 @@ export async function saveProduct(id: string | null, _: string | null, form: For
     image_url: images.data[0] ?? null,
     updated_at: new Date().toISOString(),
   };
+  // Price, MRP and GST are admin-only once a product exists (DB trigger enforces this too).
+  if (id && profile.role !== "admin") {
+    delete row.price;
+    delete row.mrp;
+    delete row.gst_rate;
+  }
 
   const { error } = id
     ? await supabase.from("products").update(row).eq("id", id)

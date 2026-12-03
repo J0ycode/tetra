@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import { Check, CheckCircle2, ChevronLeft, Share2, XCircle } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, ChevronLeft, Share2, XCircle } from "lucide-react";
 import { AppShell } from "@/components/shell/AppShell";
 import { StatusBadge, statusLabel } from "@/components/ui/Badge";
 import { buttonClass } from "@/components/ui/Button";
@@ -26,7 +26,7 @@ export default async function Page({ params, searchParams }: PageProps<"/sales/o
   const { data: order, error } = await supabase
     .from("orders")
     .select(
-      "id, order_no, status, is_interstate, taxable_total, cgst_total, sgst_total, igst_total, round_off, grand_total, notes, created_at, salesman_id, customer_id, customers(shop_name, phone), order_items(id, qty, rate, gst_rate, hsn, taxable, cgst, sgst, igst, products(name, unit))",
+      "id, order_no, client_id, status, is_interstate, taxable_total, cgst_total, sgst_total, igst_total, round_off, grand_total, notes, created_at, salesman_id, customer_id, customers(shop_name, phone), order_items(id, qty, rate, gst_rate, hsn, taxable, cgst, sgst, igst, products(name, unit))",
     )
     .eq("id", id)
     .maybeSingle();
@@ -75,15 +75,21 @@ export default async function Page({ params, searchParams }: PageProps<"/sales/o
 
   return (
     <AppShell profile={profile} title={`Order #${order.order_no}`}>
-      {placed === "1" && <ClearCart customerId={order.customer_id} />}
+      {placed === "1" && <ClearCart customerId={order.customer_id} clientId={order.client_id} />}
       <Link href="/sales/orders" className="mb-3 inline-flex min-h-11 items-center gap-1 text-sm text-muted hover:text-fg md:min-h-0">
         <ChevronLeft className="size-4" aria-hidden="true" />
         All orders
       </Link>
-      {placed === "1" && (
+      {placed === "1" && order.status === "needs_review" && (
+        <p role="status" className="mb-4 flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
+          <AlertTriangle className="size-4" aria-hidden="true" />
+          Order sent. Status: Needs review. An admin must approve it (credit or stock) before it is confirmed.
+        </p>
+      )}
+      {placed === "1" && order.status !== "needs_review" && (
         <p role="status" className="mb-4 flex items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300">
           <CheckCircle2 className="size-4" aria-hidden="true" />
-          Order placed.
+          Order placed. Status: {statusLabel(order.status)}.
         </p>
       )}
       <PageHeader

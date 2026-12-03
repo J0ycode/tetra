@@ -18,7 +18,7 @@ export const TABS: { key: TabKey; label: string; statuses: OrderStatus[]; bulk: 
   { key: "ready", label: "Ready to dispatch", statuses: ["invoiced"], bulk: ["dispatch", "run_sheet"] },
   { key: "out", label: "Out for delivery", statuses: ["dispatched"], bulk: ["run_sheet"] },
   { key: "delivered", label: "Delivered", statuses: ["delivered"], bulk: [] },
-  { key: "issues", label: "Issues", statuses: ["partially_delivered", "delivery_failed"], bulk: ["dispatch", "run_sheet"] },
+  { key: "issues", label: "Issues", statuses: ["partially_delivered", "delivery_failed"], bulk: ["run_sheet"] },
   { key: "cancelled", label: "Cancelled", statuses: ["cancelled"], bulk: [] },
 ];
 

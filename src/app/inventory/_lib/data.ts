@@ -91,3 +91,27 @@ export const getCategories = cache(async () => {
   const { data } = await supabase.from("categories").select("id, name").order("sort").order("name");
   return (data ?? []) as { id: string; name: string }[];
 });
+
+/** Pick list for the store: item names and quantities only, never rates or totals. */
+export type PackingOrder = {
+  id: string;
+  order_no: number;
+  status: "confirmed" | "packing";
+  shop_name: string;
+  created_at: string;
+  items: { item_id: string; sku: string; name: string; unit: string; qty: number }[];
+};
+
+export async function getPackingQueue(): Promise<PackingOrder[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("packing_queue");
+  if (error) throw new Error("Could not load packing queue");
+  return (data ?? []) as PackingOrder[];
+}
+
+export async function getProductOptions(): Promise<{ id: string; sku: string; name: string; unit: string }[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("products").select("id, sku, name, unit").order("name").limit(2000);
+  if (error) throw new Error("Could not load products");
+  return data ?? [];
+}

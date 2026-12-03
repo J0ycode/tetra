@@ -17,6 +17,7 @@ import { rangeQuery } from "@/lib/range";
 import { n } from "../data";
 import { MODE_LABEL, MODES, RowLink, tdClass, thClass } from "../ui";
 import { getPayments, parsePaymentFilters, type PaymentFilters } from "./data";
+import { VoidButton } from "./VoidButton";
 
 function filterQuery(f: PaymentFilters): string {
   const q = new URLSearchParams(rangeQuery(f.range));
@@ -122,6 +123,7 @@ async function Register({ f, fq }: { f: PaymentFilters; fq: string }) {
                   <th scope="col" className={cn(thClass, "text-left")}>Reference</th>
                   <th scope="col" className={cn(thClass, "text-left")}>Received by</th>
                   <th scope="col" className={cn(thClass, "text-right")}>Amount</th>
+                  <th scope="col" className={cn(thClass, "w-20 text-right")}><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -134,7 +136,12 @@ async function Register({ f, fq }: { f: PaymentFilters; fq: string }) {
                     <td className={tdClass}><Badge>{MODE_LABEL[p.mode] ?? p.mode}</Badge></td>
                     <td className={cn(tdClass, "text-fg-2")}><span className="block max-w-48 truncate" title={p.reference ?? undefined}>{p.reference ?? "—"}</span></td>
                     <td className={cn(tdClass, "text-fg-2")}>{p.received_by ?? "—"}</td>
-                    <td className={cn(tdClass, "text-right font-medium tabular-nums")}>{inr(n(p.amount))}</td>
+                    <td className={cn(tdClass, "text-right font-medium tabular-nums", p.voided_at && "text-fg-2 line-through")}>{inr(n(p.amount))}</td>
+                    <td className={cn(tdClass, "text-right")}>
+                      {p.voided_at
+                        ? <span title={p.void_reason ?? undefined}><Badge tone="danger">Voided</Badge></span>
+                        : <VoidButton id={p.id} />}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -146,7 +153,7 @@ async function Register({ f, fq }: { f: PaymentFilters; fq: string }) {
                 key={p.id}
                 href={`/customers/${p.customer_id}`}
                 title={p.shop}
-                meta={`${istDateTime(p.received_at)} · ${MODE_LABEL[p.mode] ?? p.mode}${p.received_by ? ` · ${p.received_by}` : ""}`}
+                meta={`${istDateTime(p.received_at)} · ${MODE_LABEL[p.mode] ?? p.mode}${p.received_by ? ` · ${p.received_by}` : ""}${p.voided_at ? " · Voided" : ""}`}
                 value={inr(n(p.amount))}
                 valueSub={p.reference ?? undefined}
               />

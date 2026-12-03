@@ -74,7 +74,7 @@ export default async function Page({ searchParams }: PageProps<"/sales/order/new
     supabase.from("categories").select("id, name").order("sort").order("name"),
     supabase
       .from("products")
-      .select("id, name, unit, price, gst_rate, image_url, category_id, stock(on_hand, reserved)")
+      .select("id, name, unit, price, mrp, pack_size, gst_rate, image_url, category_id, stock(on_hand, reserved)")
       .eq("active", true)
       .order("name")
       .limit(2000),
@@ -101,6 +101,8 @@ export default async function Page({ searchParams }: PageProps<"/sales/order/new
       unit: p.unit,
       price: Number(p.price),
       gst_rate: Number(p.gst_rate),
+      mrp: p.mrp == null ? null : Number(p.mrp),
+      pack_size: Math.max(1, Number(p.pack_size) || 1),
       image_url: p.image_url,
       category_id: p.category_id,
       available: s ? s.on_hand - s.reserved : 0,

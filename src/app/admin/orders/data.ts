@@ -98,7 +98,27 @@ export type OrderDetail = {
   salesman: string;
   customer: Customer;
   items: OrderItem[];
-  invoice: { id: string; invoice_no: string; eway_bill_no: string | null; vehicle_no: string | null; created_at: string } | null;
+  invoice: Invoice | null;
+};
+
+/** Supplier/buyer fields are a snapshot taken when the invoice was issued; null only on rows the backfill could not fill. */
+export type Invoice = {
+  id: string;
+  invoice_no: string;
+  eway_bill_no: string | null;
+  vehicle_no: string | null;
+  created_at: string;
+  supplier_name: string | null;
+  supplier_gstin: string | null;
+  supplier_state_code: string | null;
+  supplier_address: string | null;
+  supplier_phone: string | null;
+  buyer_name: string | null;
+  buyer_gstin: string | null;
+  buyer_state_code: string | null;
+  buyer_address: string | null;
+  buyer_contact: string | null;
+  buyer_phone: string | null;
 };
 
 type ProductEmbed = { sku: string; name: string; unit: string };
@@ -106,7 +126,8 @@ const DETAIL_SELECT =
   "id, order_no, status, is_interstate, taxable_total, cgst_total, sgst_total, igst_total, round_off, grand_total, notes, box_count, vehicle_no, driver_name, delivery_note, created_at, " +
   "customers(id, shop_name, contact_name, phone, gstin, state_code, address, credit_days), salesman:profiles!orders_salesman_id_fkey(full_name), " +
   "order_items(id, product_id, qty, picked_qty, returned_qty, rate, gst_rate, hsn, taxable, cgst, sgst, igst, products(sku, name, unit)), " +
-  "invoices(id, invoice_no, eway_bill_no, vehicle_no, created_at)";
+  "invoices(id, invoice_no, eway_bill_no, vehicle_no, created_at, supplier_name, supplier_gstin, supplier_state_code, supplier_address, supplier_phone, " +
+  "buyer_name, buyer_gstin, buyer_state_code, buyer_address, buyer_contact, buyer_phone)";
 
 type RawOrder = Record<string, unknown> & {
   customers: Customer | Customer[] | null;

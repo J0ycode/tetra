@@ -33,6 +33,7 @@ export type SalesmanRow = {
 
 export type PaymentRow = {
   id: string; received_at: string; amount: Money; mode: string; reference: string | null; customer_id: string; shop: string; received_by: string | null;
+  voided_at?: string | null; void_reason?: string | null;
 };
 
 /** Trend window: the selected range when it spans 7–92 days, otherwise the last 14 days to its end. */

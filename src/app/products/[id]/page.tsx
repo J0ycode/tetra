@@ -33,7 +33,7 @@ export default async function Page({ params }: PageProps<"/products/[id]">) {
         Products
       </Link>
       <PageHeader title={isNew ? "New product" : `Edit ${product?.sku}`} description={isNew ? "Add a product to the catalog." : product?.name} />
-      <ProductForm product={product} categories={cats ?? []} />
+      <ProductForm product={product} categories={cats ?? []} priceLocked={!isNew && profile.role !== "admin"} />
     </AppShell>
   );
 }

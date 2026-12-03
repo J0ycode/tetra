@@ -27,9 +27,12 @@ export type ProductValues = {
 export function ProductForm({
   product,
   categories,
+  priceLocked = false,
 }: {
   product: ProductValues | null;
   categories: { id: string; name: string }[];
+  /** Store users may not change price, MRP or GST on an existing product (enforced by DB trigger too). */
+  priceLocked?: boolean;
 }) {
   const [error, action, pending] = useActionState(saveProduct.bind(null, product?.id ?? null), null);
   const p = product;
@@ -68,16 +71,20 @@ export function ProductForm({
               <Field label="HSN" hint="4 to 8 digits">
                 <Input id="hsn" name="hsn" required pattern="\d{4,8}" inputMode="numeric" defaultValue={p?.hsn} className="tabular-nums" />
               </Field>
-              <Field label="GST %">
-                <Select id="gst_rate" name="gst_rate" defaultValue={String(p ? Number(p.gst_rate) : 18)}>
-                  {GST_RATES.map((r) => <option key={r} value={r}>{r}%</option>)}
-                </Select>
+              <Field label="GST %" hint={priceLocked ? "Only an admin can change this." : undefined}>
+                {priceLocked ? (
+                  <Input id="gst_rate" name="gst_rate" readOnly value={String(Number(p?.gst_rate ?? 0))} className="tabular-nums" />
+                ) : (
+                  <Select id="gst_rate" name="gst_rate" defaultValue={String(p ? Number(p.gst_rate) : 18)}>
+                    {GST_RATES.map((r) => <option key={r} value={r}>{r}%</option>)}
+                  </Select>
+                )}
               </Field>
-              <Field label="Price (excl. GST)">
-                <Input id="price" name="price" type="number" min="0" step="0.01" required inputMode="decimal" defaultValue={p?.price} className="tabular-nums" />
+              <Field label="Price (excl. GST)" hint={priceLocked ? "Only an admin can change this." : undefined}>
+                <Input id="price" name="price" type="number" min="0" step="0.01" required inputMode="decimal" readOnly={priceLocked} defaultValue={p?.price} className="tabular-nums" />
               </Field>
-              <Field label="MRP">
-                <Input id="mrp" name="mrp" type="number" min="0" step="0.01" inputMode="decimal" defaultValue={p?.mrp ?? ""} className="tabular-nums" />
+              <Field label="MRP" hint={priceLocked ? "Only an admin can change this." : undefined}>
+                <Input id="mrp" name="mrp" type="number" min="0" step="0.01" inputMode="decimal" readOnly={priceLocked} defaultValue={p?.mrp ?? ""} className="tabular-nums" />
               </Field>
             </CardBody>
           </Card>

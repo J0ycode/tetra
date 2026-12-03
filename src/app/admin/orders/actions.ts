@@ -2,13 +2,16 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireRole } from "@/lib/auth";
+import { requireRole, type Role } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
 export type ActionResult = { error: string | null; message?: string };
 
 const id = z.uuid();
 const ids = z.array(z.uuid()).min(1, "Select at least one order.").max(200, "Too many orders selected.");
+
+/** Store staff pack orders too; every other order action stays admin-only. */
+const PACKERS: Role[] = ["admin", "inventory"];
 
 type RpcError = { code?: string; message: string } | null;
 
@@ -19,12 +22,18 @@ function fail(fn: string, error: NonNullable<RpcError>): ActionResult {
   return { error: "Something went wrong. Please try again." };
 }
 
-async function call(fn: string, args: Record<string, unknown>, orderIds: string[]): Promise<ActionResult & { data?: unknown }> {
-  await requireRole("admin");
+async function call(
+  fn: string,
+  args: Record<string, unknown>,
+  orderIds: string[],
+  roles: Role[] = ["admin"],
+): Promise<ActionResult & { data?: unknown }> {
+  await requireRole(...roles);
   const supabase = await createClient();
   const { data, error } = await supabase.rpc(fn, args);
   if (error) return fail(fn, error);
   revalidatePath("/admin/orders");
+  if (roles.includes("inventory")) revalidatePath("/inventory", "layout");
   for (const o of orderIds) revalidatePath(`/admin/orders/${o}`);
   return { error: null, data };
 }
@@ -46,7 +55,7 @@ export async function confirmOrders(orderIds: string[]): Promise<ActionResult> {
 export async function startPacking(orderIds: string[]): Promise<ActionResult> {
   const p = ids.safeParse(orderIds);
   if (!p.success) return invalid(p);
-  const r = await call("start_packing", { p_order_ids: p.data }, p.data);
+  const r = await call("start_packing", { p_order_ids: p.data }, p.data, PACKERS);
   return r.error ? r : { error: null, message: `${p.data.length} order(s) moved to packing.` };
 }
 
@@ -99,7 +108,7 @@ const packSchema = z.object({
 export async function markPacked(orderId: string, lines: { item_id: string; picked_qty: number }[], boxes: number): Promise<ActionResult> {
   const p = packSchema.safeParse({ id: orderId, lines, boxes });
   if (!p.success) return invalid(p);
-  const r = await call("mark_packed", { p_order_id: p.data.id, p_lines: p.data.lines, p_box_count: p.data.boxes }, [p.data.id]);
+  const r = await call("mark_packed", { p_order_id: p.data.id, p_lines: p.data.lines, p_box_count: p.data.boxes }, [p.data.id], PACKERS);
   return r.error ? r : { error: null, message: "Marked packed." };
 }
 

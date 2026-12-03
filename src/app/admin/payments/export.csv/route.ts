@@ -19,6 +19,8 @@ export async function GET(req: Request) {
     { header: "Mode", value: (r) => MODE_LABEL[r.mode] ?? r.mode },
     { header: "Reference", value: (r) => r.reference },
     { header: "Received by", value: (r) => r.received_by },
+    { header: "Voided (IST)", value: (r) => (r.voided_at ? istDateTime(r.voided_at) : "") },
+    { header: "Void reason", value: (r) => r.void_reason ?? "" },
   ]);
   return csvResponse(body, `payments-${f.range.from}-${f.range.to}.csv`);
 }

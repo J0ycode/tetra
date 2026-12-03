@@ -2,20 +2,23 @@
 
 import { useActionState, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ChevronLeft, ImageIcon, Minus, PackageSearch, Plus, Search, ShoppingCart, X } from "lucide-react";
-import { placeOrder } from "@/app/sales/actions";
+import { placeOrder, type PlaceOrderState } from "@/app/sales/actions";
 import { Badge, StockBadge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Field, FormError, Input, Textarea } from "@/components/ui/Field";
 import { EmptyState } from "@/components/ui/Page";
-import { calcGst, inr } from "@/lib/gst";
+import { calcGst, inr, roundTo } from "@/lib/gst";
 
 export type CatalogProduct = {
   id: string; name: string; unit: string; price: number; gst_rate: number;
+  mrp: number | null; pack_size: number;
   image_url: string | null; category_id: string | null; available: number;
 };
 
-type Cart = { clientId: string; items: Record<string, number>; notes: string };
+/** `names` remembers product names so lines that drop out of the catalog can still be listed. */
+type Cart = { clientId: string; items: Record<string, number>; notes: string; names?: Record<string, string> };
 
 const EVENT = "tetra-cart";
 const keyFor = (customerId: string) => `cart:${customerId}`;
@@ -34,15 +37,66 @@ function parseCart(raw: string | null): Cart | null {
   try {
     const c = JSON.parse(raw) as Partial<Cart>;
     if (typeof c.clientId !== "string" || typeof c.items !== "object" || !c.items) return null;
-    return { clientId: c.clientId, items: c.items, notes: typeof c.notes === "string" ? c.notes : "" };
+    return {
+      clientId: c.clientId,
+      items: c.items,
+      notes: typeof c.notes === "string" ? c.notes : "",
+      names: typeof c.names === "object" && c.names ? c.names : {},
+    };
   } catch {
     return null;
   }
 }
 
-export function clearCart(customerId: string) {
-  localStorage.removeItem(keyFor(customerId));
+/** Clears the cart only if it still belongs to the given order (same client id). */
+export function clearCart(customerId: string, clientId?: string | null) {
+  const key = keyFor(customerId);
+  if (clientId) {
+    const cart = parseCart(localStorage.getItem(key));
+    if (cart && cart.clientId !== clientId) return;
+  }
+  localStorage.removeItem(key);
   window.dispatchEvent(new Event(EVENT));
+}
+
+/**
+ * After an order is accepted: give the cart a fresh client id at once, and keep only
+ * what was added or changed after submit, so a retry can never be swallowed by the old id.
+ */
+function rotateCart(customerId: string, sentClientId: string, sent: Record<string, number> | null) {
+  const key = keyFor(customerId);
+  const cart = parseCart(localStorage.getItem(key));
+  if (!cart || cart.clientId !== sentClientId) return;
+  const items = { ...cart.items };
+  if (sent) {
+    for (const [id, qty] of Object.entries(sent)) {
+      const left = (items[id] ?? 0) - qty;
+      if (left > 0) items[id] = left;
+      else delete items[id];
+    }
+  }
+  const empty = Object.keys(items).length === 0;
+  if (empty) localStorage.removeItem(key);
+  else localStorage.setItem(key, JSON.stringify({ ...cart, clientId: crypto.randomUUID(), items, notes: sent ? "" : cart.notes }));
+  window.dispatchEvent(new Event(EVENT));
+}
+
+function sentItems(form: FormData): Record<string, number> {
+  try {
+    const arr = JSON.parse(String(form.get("items") ?? "[]")) as { product_id: string; qty: number }[];
+    return Object.fromEntries(arr.map((i) => [i.product_id, i.qty]));
+  } catch {
+    return {};
+  }
+}
+
+const priceWithGst = (p: CatalogProduct) => roundTo(p.price * (1 + p.gst_rate / 100));
+
+function packLabel(qty: number, pack: number, unit: string) {
+  if (pack <= 1) return null;
+  const packs = Math.floor(qty / pack);
+  const loose = qty % pack;
+  return `${packs} × ${pack} = ${qty} ${unit}${loose ? ` (${loose} loose)` : ""}`;
 }
 
 type Props = {
@@ -64,28 +118,63 @@ export function OrderBuilder({ customer, interstate, creditLimit, outstanding, a
   const [category, setCategory] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [showCart, setShowCart] = useState(false);
-  const [error, action, pending] = useActionState(placeOrder, null);
+  const router = useRouter();
+  const [state, action, pending] = useActionState(async (prev: PlaceOrderState, form: FormData): Promise<PlaceOrderState> => {
+    const clientId = String(form.get("client_id") ?? "");
+    const res = await placeOrder(prev, form);
+    if (res?.ok) {
+      rotateCart(customer.id, clientId, sentItems(form));
+      router.push(`/sales/orders/${res.orderId}?placed=1`);
+    } else if (res?.existing) {
+      // Old id already used: keep the lines, new id, so the salesman can place them as a new order.
+      rotateCart(customer.id, clientId, null);
+    }
+    return res;
+  }, null);
+  const error = state && !state.ok && !state.existing ? state.error : null;
+  const existing = state && !state.ok ? state.existing : undefined;
 
   function write(next: Cart) {
     localStorage.setItem(key, JSON.stringify(next));
     window.dispatchEvent(new Event(EVENT));
   }
 
-  function setQty(productId: string, qty: number) {
+  function setQty(product: CatalogProduct, qty: number) {
     const base = cart ?? { clientId: crypto.randomUUID(), items: {}, notes: "" };
     const items = { ...base.items };
+    const names = { ...base.names };
     const q = Math.max(0, Math.min(100000, Math.floor(qty) || 0));
-    if (q > 0) items[productId] = q;
-    else delete items[productId];
-    write({ ...base, items });
+    if (q > 0) {
+      items[product.id] = q;
+      names[product.id] = product.name;
+    } else {
+      delete items[product.id];
+      delete names[product.id];
+    }
+    write({ ...base, items, names });
+  }
+
+  function removeMissing() {
+    if (!cart) return;
+    const items = { ...cart.items };
+    const names = { ...cart.names };
+    for (const m of missing) {
+      delete items[m.id];
+      delete names[m.id];
+    }
+    write({ ...cart, items, names });
   }
 
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
   const lines = Object.entries(cart?.items ?? {})
     .map(([id, qty]) => ({ product: byId.get(id), qty }))
     .filter((l): l is { product: CatalogProduct; qty: number } => !!l.product && l.qty > 0);
+  const missing = Object.entries(cart?.items ?? {})
+    .filter(([id, qty]) => qty > 0 && !byId.has(id))
+    .map(([id]) => ({ id, name: cart?.names?.[id] ?? "Unknown product" }));
   const totals = calcGst(lines.map((l) => ({ qty: l.qty, price: l.product.price, gst_rate: l.product.gst_rate })), interstate);
-  const overCredit = creditLimit > 0 && totals.grand > availableCredit;
+  const cashOnly = creditLimit <= 0;
+  const overCredit = !cashOnly && totals.grand > availableCredit;
   const shortLines = lines.filter((l) => l.qty > l.product.available).length;
 
   const term = search.trim().toLowerCase();
@@ -143,12 +232,12 @@ export function OrderBuilder({ customer, interstate, creditLimit, outstanding, a
             {!visible.length ? (
               <EmptyState icon={PackageSearch} title="No products found" description="Try another search or category." />
             ) : (
-              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+              <ul className="grid grid-cols-1 gap-3 min-[401px]:grid-cols-2 sm:grid-cols-3 xl:grid-cols-4">
                 {visible.map((p) => {
                   const qty = cart?.items[p.id] ?? 0;
                   return (
-                    <li key={p.id} className={`flex flex-col overflow-hidden rounded-lg border bg-surface ${qty > 0 ? "border-primary" : "border-border"}`}>
-                      <div className="grid aspect-[4/3] place-items-center bg-surface-muted">
+                    <li key={p.id} className={`flex flex-row overflow-hidden min-[401px]:flex-col rounded-lg border bg-surface ${qty > 0 ? "border-primary" : "border-border"}`}>
+                      <div className="grid w-24 shrink-0 place-items-center bg-surface-muted min-[401px]:aspect-[4/3] min-[401px]:w-auto">
                         {p.image_url ? (
                           // eslint-disable-next-line @next/next/no-img-element -- images come from an external bucket URL
                           <img src={p.image_url} alt={p.name} loading="lazy" className="size-full object-cover" />
@@ -156,13 +245,22 @@ export function OrderBuilder({ customer, interstate, creditLimit, outstanding, a
                           <ImageIcon className="size-6 text-muted" aria-hidden="true" />
                         )}
                       </div>
-                      <div className="flex flex-1 flex-col gap-1.5 p-3">
+                      <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-3">
                         <p className="line-clamp-2 text-sm font-medium text-fg">{p.name}</p>
                         <p className="text-sm">
                           <span className="font-semibold tabular-nums">{inr(p.price)}</span>
                           <span className="text-muted"> / {p.unit}</span>
                         </p>
-                        <p className="text-xs text-muted">excl. GST · <span className="tabular-nums">{p.gst_rate}%</span> GST</p>
+                        <p className="text-xs text-muted tabular-nums">
+                          {inr(p.price)} + GST {p.gst_rate}% = <span className="font-medium text-fg">{inr(priceWithGst(p))}</span>
+                        </p>
+                        {(p.mrp != null || p.pack_size > 1) && (
+                          <p className="text-xs text-muted tabular-nums">
+                            {p.mrp != null && <>MRP {inr(p.mrp)}</>}
+                            {p.mrp != null && p.pack_size > 1 && " · "}
+                            {p.pack_size > 1 && <>Case of {p.pack_size}</>}
+                          </p>
+                        )}
                         <div>
                           {p.available > 0 ? <StockBadge stock={p.available} /> : <Badge tone="danger">Out of stock · goes to review</Badge>}
                         </div>
@@ -171,7 +269,7 @@ export function OrderBuilder({ customer, interstate, creditLimit, outstanding, a
                             type="button"
                             className="grid size-11 shrink-0 place-items-center rounded-md border border-border text-fg hover:bg-surface-muted disabled:opacity-40 md:size-9"
                             aria-label={`Decrease ${p.name}`}
-                            onClick={() => setQty(p.id, qty - 1)}
+                            onClick={() => setQty(p, Math.max(0, Math.ceil(qty / p.pack_size) - 1) * p.pack_size)}
                             disabled={qty === 0}
                           >
                             <Minus className="size-4" aria-hidden="true" />
@@ -182,19 +280,23 @@ export function OrderBuilder({ customer, interstate, creditLimit, outstanding, a
                             type="number"
                             inputMode="numeric"
                             min={0}
+                            step={p.pack_size}
                             value={qty}
-                            onChange={(e) => setQty(p.id, Number(e.target.value))}
-                            className="h-11 w-full min-w-0 rounded-md border border-border bg-surface text-center text-sm tabular-nums md:h-9"
+                            onChange={(e) => setQty(p, Number(e.target.value))}
+                            className="h-11 w-full min-w-16 flex-1 rounded-md border border-border bg-surface text-center text-sm tabular-nums md:h-9"
                           />
                           <button
                             type="button"
                             className="grid size-11 shrink-0 place-items-center rounded-md bg-primary text-primary-fg hover:bg-primary-hover md:size-9"
                             aria-label={`Increase ${p.name}`}
-                            onClick={() => setQty(p.id, qty + 1)}
+                            onClick={() => setQty(p, (Math.floor(qty / p.pack_size) + 1) * p.pack_size)}
                           >
                             <Plus className="size-4" aria-hidden="true" />
                           </button>
                         </div>
+                        {qty > 0 && p.pack_size > 1 && (
+                          <p className="text-xs text-muted tabular-nums">{packLabel(qty, p.pack_size, p.unit)}</p>
+                        )}
                       </div>
                     </li>
                   );
@@ -223,6 +325,17 @@ export function OrderBuilder({ customer, interstate, creditLimit, outstanding, a
             </button>
           </div>
           <div className="space-y-4 p-4">
+            {missing.length > 0 && (
+              <div role="alert" className="space-y-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                <p>
+                  {missing.length === 1 ? "This item is" : "These items are"} no longer in the catalog and will not be ordered:{" "}
+                  {missing.map((m) => m.name).join(", ")}.
+                </p>
+                <button type="button" onClick={removeMissing} className="min-h-11 font-medium underline md:min-h-0">
+                  Remove from cart
+                </button>
+              </div>
+            )}
             {!count ? (
               <p className="text-sm text-muted">Cart is empty. Add products from the catalog.</p>
             ) : (
@@ -235,8 +348,16 @@ export function OrderBuilder({ customer, interstate, creditLimit, outstanding, a
                         {l.qty} × {inr(l.product.price)}
                         {l.qty > l.product.available && <span className="ml-1 font-medium text-warning">(short)</span>}
                       </span>
+                      {l.product.pack_size > 1 && (
+                        <span className="block text-xs text-muted tabular-nums">{packLabel(l.qty, l.product.pack_size, l.product.unit)}</span>
+                      )}
                     </span>
-                    <span className="shrink-0 tabular-nums">{inr(l.qty * l.product.price)}</span>
+                    <span className="shrink-0 text-right tabular-nums">
+                      <span className="block">{inr(roundTo(l.qty * l.product.price))}</span>
+                      <span className="block text-xs text-muted">
+                        + GST {l.product.gst_rate}% {inr(roundTo((roundTo(l.qty * l.product.price) * l.product.gst_rate) / 100))}
+                      </span>
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -253,15 +374,10 @@ export function OrderBuilder({ customer, interstate, creditLimit, outstanding, a
               )}
               <Line label="Round off" value={inr(totals.roundOff)} />
               <div className="flex justify-between pt-1 text-base font-semibold">
-                <dt>Grand total</dt>
+                <dt>Grand total <span className="text-xs font-normal text-muted">(estimate)</span></dt>
                 <dd>{inr(totals.grand)}</dd>
               </div>
             </dl>
-            {overCredit && (
-              <p role="alert" className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
-                Exceeds available credit ({inr(availableCredit)}). Order will go to review.
-              </p>
-            )}
             {shortLines > 0 && (
               <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
                 {shortLines} line{shortLines === 1 ? "" : "s"} exceed available stock. Order will go to review.
@@ -282,6 +398,21 @@ export function OrderBuilder({ customer, interstate, creditLimit, outstanding, a
                   rows={2}
                 />
               </Field>
+              {count > 0 && (cashOnly || overCredit) && (
+                <p role="alert" className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                  This order will go to admin review
+                  {cashOnly ? " (cash-only customer, no credit limit)." : ` (exceeds available credit of ${inr(availableCredit)}).`}
+                </p>
+              )}
+              {existing && (
+                <p role="alert" className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                  Order already placed:{" "}
+                  <Link href={`/sales/orders/${existing.id}`} className="font-medium underline">
+                    #{existing.order_no}
+                  </Link>
+                  . Lines still in the cart were not ordered; place again to send them as a new order.
+                </p>
+              )}
               <FormError>{error}</FormError>
               <Button type="submit" size="lg" className="w-full" loading={pending} disabled={!count}>
                 {pending ? "Placing…" : "Place order"}
