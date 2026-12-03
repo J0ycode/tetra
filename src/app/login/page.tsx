@@ -9,6 +9,10 @@ export default function LoginPage() {
   const [error, action, pending] = useActionState(login, null);
   // Shared devices: drop the previous user's offline catalog/customer snapshot (queued orders are kept).
   useEffect(() => {
+    // Logout redirects client-side, so the service worker never sees a /login navigation: clear cached pages here too.
+    if ("caches" in window) {
+      void caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith("tetra-pages")).map((k) => caches.delete(k))));
+    }
     if (!("indexedDB" in window)) return;
     const req = indexedDB.open("tetra-offline");
     // Never create the DB here: an empty v1 DB would skip the offline module's store setup.
