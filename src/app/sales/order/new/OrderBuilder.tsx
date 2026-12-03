@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useMemo, useState, useSyncExternalStore } from "react";
+import { useActionState, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, ImageIcon, Minus, PackageSearch, Plus, Search, ShoppingCart, X } from "lucide-react";
@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/Button";
 import { Field, FormError, Input, Textarea } from "@/components/ui/Field";
 import { EmptyState } from "@/components/ui/Page";
 import { calcGst, inr, roundTo } from "@/lib/gst";
+import { kvSet, putOutbox, saveCustomers } from "@/app/sales/_offline/db";
+import { isNetworkError } from "@/app/sales/_offline/sync";
 
 export type CatalogProduct = {
   id: string; name: string; unit: string; price: number; gst_rate: number;
@@ -109,9 +111,13 @@ type Props = {
   products: CatalogProduct[];
   /** Salesman layout has a fixed bottom tab bar on mobile; the cart bar sits above it. */
   hasTabBar?: boolean;
+  /** When given, the catalog and this customer are snapshotted to IndexedDB for offline use. */
+  snapshot?: { stateCode: string; companyState: string; phone: string | null };
+  /** Rendered from the offline snapshot: submits always go to the outbox. */
+  offline?: boolean;
 };
 
-export function OrderBuilder({ customer, interstate, creditLimit, outstanding, availableCredit, categories, products, hasTabBar = false }: Props) {
+export function OrderBuilder({ customer, interstate, creditLimit, outstanding, availableCredit, categories, products, hasTabBar = false, snapshot, offline = false }: Props) {
   const key = keyFor(customer.id);
   const raw = useSyncExternalStore(subscribe, () => localStorage.getItem(key), () => null);
   const cart = useMemo(() => parseCart(raw), [raw]);
@@ -119,9 +125,52 @@ export function OrderBuilder({ customer, interstate, creditLimit, outstanding, a
   const [search, setSearch] = useState("");
   const [showCart, setShowCart] = useState(false);
   const router = useRouter();
+  const [queued, setQueued] = useState(false);
+  const snapState = snapshot?.stateCode;
+  const snapCompany = snapshot?.companyState;
+  const snapPhone = snapshot?.phone ?? null;
+
+  useEffect(() => {
+    if (!snapState || !snapCompany) return;
+    kvSet("catalog", { savedAt: Date.now(), companyState: snapCompany, categories, products })
+      .then(() =>
+        saveCustomers([{ id: customer.id, shop_name: customer.shop_name, phone: snapPhone, state_code: snapState, credit_limit: creditLimit, outstanding, available_credit: availableCredit }]),
+      )
+      .catch((e) => console.error("Offline snapshot failed", e));
+  }, [snapState, snapCompany, snapPhone, categories, products, customer.id, customer.shop_name, creditLimit, outstanding, availableCredit]);
+
+  /** Saves the order to the outbox and rotates the cart exactly as an accepted order would. */
+  async function queueOffline(form: FormData, clientId: string) {
+    const items = JSON.parse(String(form.get("items") ?? "[]")) as { product_id: string; qty: number }[];
+    if (!clientId || !items.length) throw new Error("Empty order");
+    await putOutbox({ client_id: clientId, customer_id: customer.id, shop_name: customer.shop_name, items, notes: String(form.get("notes") ?? ""), queuedAt: Date.now() });
+    rotateCart(customer.id, clientId, sentItems(form));
+    setQueued(true);
+  }
+
   const [state, action, pending] = useActionState(async (prev: PlaceOrderState, form: FormData): Promise<PlaceOrderState> => {
     const clientId = String(form.get("client_id") ?? "");
-    const res = await placeOrder(prev, form);
+    setQueued(false);
+    if (offline || !navigator.onLine) {
+      try {
+        await queueOffline(form, clientId);
+        return null;
+      } catch {
+        return { ok: false, error: "Could not save the order offline. Please try again." };
+      }
+    }
+    let res: PlaceOrderState;
+    try {
+      res = await placeOrder(prev, form);
+    } catch (e) {
+      if (!isNetworkError(e)) throw e;
+      try {
+        await queueOffline(form, clientId);
+        return null;
+      } catch {
+        return { ok: false, error: "No connection, and the order could not be saved offline." };
+      }
+    }
     if (res?.ok) {
       rotateCart(customer.id, clientId, sentItems(form));
       router.push(`/sales/orders/${res.orderId}?placed=1`);
@@ -411,6 +460,11 @@ export function OrderBuilder({ customer, interstate, creditLimit, outstanding, a
                     #{existing.order_no}
                   </Link>
                   . Lines still in the cart were not ordered; place again to send them as a new order.
+                </p>
+              )}
+              {queued && (
+                <p role="status" className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                  Saved offline – will sync when back online.
                 </p>
               )}
               <FormError>{error}</FormError>

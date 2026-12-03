@@ -6,11 +6,12 @@ import { PageHeader } from "@/components/ui/Page";
 import { RefreshStamp } from "@/components/ui/RefreshStamp";
 import { CardSkeleton, StatRowSkeleton } from "@/components/ui/Skeleton";
 import { requireRole } from "@/lib/auth";
+import { istDateTime } from "@/lib/format";
 import { CustomersSection, KpiSection, PaymentsSection, RecentOrdersSection } from "./_components/sections";
 
 export default async function Page() {
   const profile = await requireRole("salesman", "admin");
-  const now = new Date().toISOString();
+  const now = istDateTime(new Date());
 
   return (
     <AppShell profile={profile} title="Home">

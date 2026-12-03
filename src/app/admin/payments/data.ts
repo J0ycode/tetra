@@ -5,11 +5,15 @@ import { parseRange, type DateRange } from "@/lib/range";
 import type { Money, PaymentRow } from "../data";
 import { MODES } from "../ui";
 
+export type PaymentStatusRow = PaymentRow & { status: string; receipt_no: number | null; cheque_date: string | null };
+
 export type PaymentsResult = {
   total: Money;
   count: number;
+  pending_count: number;
+  pending_total: Money;
   by_mode: Record<string, Money>;
-  rows: PaymentRow[];
+  rows: PaymentStatusRow[];
   salesmen: { id: string; name: string }[];
 };
 
@@ -32,4 +36,14 @@ export async function getPayments(f: PaymentFilters, limit: number) {
     return null;
   }
   return data as PaymentsResult;
+}
+
+export async function getPendingPayments() {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("admin_pending_payments");
+  if (error) {
+    console.error("admin_pending_payments", error.message);
+    return null;
+  }
+  return data as PaymentStatusRow[];
 }

@@ -10,6 +10,7 @@ import { STATES } from "@/lib/gst";
 import { one, sanitizeSearch } from "@/lib/util";
 import { createClient } from "@/lib/supabase/server";
 import { OrderBuilder, type CatalogProduct } from "./OrderBuilder";
+import { SnapshotCustomers } from "@/app/sales/_offline/SnapshotCustomers";
 
 export default async function Page({ searchParams }: PageProps<"/sales/order/new">) {
   const profile = await requireRole("salesman", "admin");
@@ -21,7 +22,7 @@ export default async function Page({ searchParams }: PageProps<"/sales/order/new
     const term = sanitizeSearch(typeof q === "string" ? q : "");
     let query = supabase
       .from("customers")
-      .select("id, shop_name, phone, state_code")
+      .select("id, shop_name, phone, state_code, credit_limit")
       .eq("active", true)
       .order("shop_name")
       .limit(100);
@@ -62,13 +63,16 @@ export default async function Page({ searchParams }: PageProps<"/sales/order/new
               ))}
             </ul>
           )}
+          {customers?.length ? (
+            <SnapshotCustomers customers={customers.map((c) => ({ ...c, credit_limit: Number(c.credit_limit) }))} />
+          ) : null}
         </div>
       </AppShell>
     );
   }
 
   const [cust, company, bal, cats, prods] = await Promise.all([
-    supabase.from("customers").select("id, shop_name, state_code, credit_limit, active").eq("id", customerId).maybeSingle(),
+    supabase.from("customers").select("id, shop_name, phone, state_code, credit_limit, active").eq("id", customerId).maybeSingle(),
     supabase.from("company").select("state_code").eq("id", 1).maybeSingle(),
     supabase.from("customer_balances").select("outstanding, available_credit").eq("customer_id", customerId).maybeSingle(),
     supabase.from("categories").select("id, name").order("sort").order("name"),
@@ -120,6 +124,7 @@ export default async function Page({ searchParams }: PageProps<"/sales/order/new
         categories={cats.data ?? []}
         products={products}
         hasTabBar={profile.role === "salesman"}
+        snapshot={{ stateCode: cust.data.state_code, companyState: company.data.state_code, phone: cust.data.phone }}
       />
     </AppShell>
   );

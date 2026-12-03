@@ -1,6 +1,7 @@
 import { getProfile } from "@/lib/auth";
 import { csvResponse, toCsv } from "@/lib/csv";
 import { istDateTime } from "@/lib/format";
+import { PAY_STATUS, receiptLabel } from "@/app/sales/collections/status";
 import { MODE_LABEL } from "../../ui";
 import { getPayments, parsePaymentFilters } from "../data";
 
@@ -13,6 +14,8 @@ export async function GET(req: Request) {
   if (!data) return new Response("Could not export payments", { status: 500 });
 
   const body = toCsv(data.rows, [
+    { header: "Receipt", value: (r) => receiptLabel(r.receipt_no) },
+    { header: "Status", value: (r) => PAY_STATUS[r.status]?.label ?? r.status },
     { header: "Received (IST)", value: (r) => istDateTime(r.received_at) },
     { header: "Customer", value: (r) => r.shop },
     { header: "Amount (INR)", value: (r) => Number(r.amount).toFixed(2) },

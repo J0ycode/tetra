@@ -6,7 +6,7 @@ import { Card, CardHeader } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/Page";
 import { Input, Select } from "@/components/ui/Field";
 import { cn } from "@/components/ui/cn";
-import { age, inr0, inrCompact, istDateTime, num } from "@/lib/format";
+import { age, istDateTime, num } from "@/lib/format";
 import { getCategories, getOverview, getStock, type StockFilters, type StockStatus } from "../_lib/data";
 
 const th = "px-4 py-2 text-left text-xs font-medium text-fg-2 md:px-5";
@@ -53,7 +53,6 @@ export async function KpiTiles() {
       <Tile label="Total SKUs" value={num(k.total_skus)} sub={`${num(k.active_skus)} active`} href="/inventory#stock" />
       <Tile label="Out of stock" value={num(k.out_of_stock)} sub="Active SKUs, none available" href="/inventory?status=out#stock" tone={k.out_of_stock ? "danger" : undefined} />
       <Tile label="Low stock" value={num(k.low_stock)} sub="At or below reorder level" href="/inventory?status=low#stock" tone={k.low_stock ? "warning" : undefined} />
-      <Tile label="Stock value" value={inrCompact(k.stock_value)} title={inr0(k.stock_value)} sub="On hand × list price" />
       <Tile label="Units on hand" value={num(k.on_hand)} />
       <Tile label="Units reserved" value={num(k.reserved)} sub="Held for open orders" />
       <Tile label="Available units" value={num(k.available)} sub="On hand − reserved" />
@@ -256,7 +255,6 @@ export async function CategorySection() {
               <th className={th}>Category</th>
               <th className={thNum}>SKUs</th>
               <th className={thNum}>Units</th>
-              <th className={thNum}>Value</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -267,9 +265,6 @@ export async function CategorySection() {
                 </td>
                 <td className={tdNum}>{num(c.skus)}</td>
                 <td className={tdNum}>{num(c.units)}</td>
-                <td className={tdNum} title={inr0(c.value)}>
-                  {inrCompact(c.value)}
-                </td>
               </tr>
             ))}
           </tbody>

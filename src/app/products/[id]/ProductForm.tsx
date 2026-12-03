@@ -66,7 +66,7 @@ export function ProductForm({
           </Card>
 
           <Card>
-            <CardHeader title="Tax & pricing" />
+            <CardHeader title={priceLocked ? "Tax" : "Tax & pricing"} />
             <CardBody className="grid gap-4 md:grid-cols-2">
               <Field label="HSN" hint="4 to 8 digits">
                 <Input id="hsn" name="hsn" required pattern="\d{4,8}" inputMode="numeric" defaultValue={p?.hsn} className="tabular-nums" />
@@ -80,12 +80,21 @@ export function ProductForm({
                   </Select>
                 )}
               </Field>
-              <Field label="Price (excl. GST)" hint={priceLocked ? "Only an admin can change this." : undefined}>
-                <Input id="price" name="price" type="number" min="0" step="0.01" required inputMode="decimal" readOnly={priceLocked} defaultValue={p?.price} className="tabular-nums" />
-              </Field>
-              <Field label="MRP" hint={priceLocked ? "Only an admin can change this." : undefined}>
-                <Input id="mrp" name="mrp" type="number" min="0" step="0.01" inputMode="decimal" readOnly={priceLocked} defaultValue={p?.mrp ?? ""} className="tabular-nums" />
-              </Field>
+              {priceLocked ? (
+                <>
+                  <input type="hidden" name="price" value={p?.price ?? ""} />
+                  <input type="hidden" name="mrp" value={p?.mrp ?? ""} />
+                </>
+              ) : (
+                <>
+                  <Field label="Price (excl. GST)">
+                    <Input id="price" name="price" type="number" min="0" step="0.01" required inputMode="decimal" defaultValue={p?.price} className="tabular-nums" />
+                  </Field>
+                  <Field label="MRP">
+                    <Input id="mrp" name="mrp" type="number" min="0" step="0.01" inputMode="decimal" defaultValue={p?.mrp ?? ""} className="tabular-nums" />
+                  </Field>
+                </>
+              )}
             </CardBody>
           </Card>
 

@@ -46,6 +46,7 @@ export default async function Page({ searchParams }: PageProps<"/products">) {
   ]);
   const rows = (data ?? []) as Row[];
 
+  const isAdmin = profile.role === "admin";
   const columns: Column<Row>[] = [
     {
       key: "product",
@@ -56,7 +57,7 @@ export default async function Page({ searchParams }: PageProps<"/products">) {
     { key: "cat", header: "Category", cell: (p) => one(p.categories)?.name ?? "-" },
     { key: "hsn", header: "HSN", cell: (p) => <span className="tabular-nums">{p.hsn}</span> },
     { key: "gst", header: "GST", align: "right", cell: (p) => `${Number(p.gst_rate)}%` },
-    {
+    ...(isAdmin ? [{
       key: "price",
       header: "Price / unit",
       align: "right",
@@ -65,7 +66,7 @@ export default async function Page({ searchParams }: PageProps<"/products">) {
           {inr(Number(p.price))} <span className="text-muted">/ {p.unit}</span>
         </>
       ),
-    },
+    }] as Column<Row>[] : []),
     { key: "avail", header: "Available", cell: (p) => <StockBadge stock={available(p)} /> },
     {
       key: "status",

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { BookOpen, ChevronLeft } from "lucide-react";
 import { AppShell } from "@/components/shell/AppShell";
 import { Badge } from "@/components/ui/Badge";
+import { LinkButton } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import { EmptyState, PageHeader, Stat } from "@/components/ui/Page";
@@ -120,7 +121,13 @@ export default async function Page({ params }: PageProps<"/customers/[id]">) {
           <div className="space-y-6">
             <Card aria-labelledby="pay-h">
               <div className="border-b border-border px-4 py-3 md:px-5"><h2 id="pay-h" className="text-sm font-semibold">Record payment</h2></div>
-              <CardBody><PaymentForm customerId={c.id} /></CardBody>
+              <CardBody>
+                {isAdmin ? (
+                  <PaymentForm customerId={c.id} />
+                ) : (
+                  <LinkButton href={`/sales/collections?customer=${c.id}`} className="w-full">Record payment</LinkButton>
+                )}
+              </CardBody>
             </Card>
             {isAdmin && (
               <Card aria-labelledby="adj-h">

@@ -15,6 +15,7 @@ import { INVOICED_OR_LATER, orderStatusLabel } from "../_shared";
 import { OrderBadge } from "../_ui";
 import { getBalance, getEvents, getOrder, type OrderDetail } from "../data";
 import { ItemsEditor, NextAction } from "./OrderActions";
+import { getCreditNotes } from "../../credit-notes/data";
 
 const EDITABLE = ["needs_review", "placed", "confirmed"];
 
@@ -112,6 +113,11 @@ export default async function Page({ params }: PageProps<"/admin/orders/[id]">) 
                 </dl>
               </CardBody>
             </Card>
+          )}
+          {invoiced && (
+            <Suspense fallback={null}>
+              <CreditNotes orderId={order.id} />
+            </Suspense>
           )}
           <Card>
             <CardHeader title="Timeline" />
@@ -215,5 +221,27 @@ async function Timeline({ orderId, createdAt, salesman }: { orderId: string; cre
         </li>
       ))}
     </ol>
+  );
+}
+
+async function CreditNotes({ orderId }: { orderId: string }) {
+  const notes = await getCreditNotes(orderId);
+  if (notes.length === 0) return null;
+  return (
+    <Card>
+      <CardHeader title="Credit notes" />
+      <CardBody>
+        <ul className="space-y-1 text-[13px]">
+          {notes.map((cn) => (
+            <li key={cn.id} className="flex items-center justify-between gap-2">
+              <Link href={`/admin/credit-notes/${cn.id}`} className="text-primary hover:underline" target="_blank">
+                {cn.credit_note_no}
+              </Link>
+              <span className="tabular-nums">{inr(cn.total)}</span>
+            </li>
+          ))}
+        </ul>
+      </CardBody>
+    </Card>
   );
 }

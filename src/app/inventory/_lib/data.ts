@@ -15,12 +15,11 @@ export type Overview = {
     on_hand: number;
     reserved: number;
     available: number;
-    stock_value: number;
   };
   demand: { id: string; sku: string; name: string; unit: string; demand: number; orders: number; on_hand: number; shortfall: number }[];
   packing: { id: string; order_no: number; status: string; shop_name: string; created_at: string; lines: number; units: number }[];
   reorder: { id: string; sku: string; name: string; available: number; reorder_level: number; shortfall: number }[];
-  categories: { category: string; skus: number; units: number; value: number }[];
+  categories: { category: string; skus: number; units: number }[];
   movements: {
     id: number;
     type: string;

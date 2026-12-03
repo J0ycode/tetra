@@ -16,7 +16,9 @@ import { inr, inr0, istDateTime, istTime, num } from "@/lib/format";
 import { rangeQuery } from "@/lib/range";
 import { n } from "../data";
 import { MODE_LABEL, MODES, RowLink, tdClass, thClass } from "../ui";
-import { getPayments, parsePaymentFilters, type PaymentFilters } from "./data";
+import { PAY_STATUS, PaymentStatusBadge, receiptLabel } from "@/app/sales/collections/status";
+import { getPayments, getPendingPayments, parsePaymentFilters, type PaymentFilters, type PaymentStatusRow } from "./data";
+import { VerifyActions } from "./VerifyActions";
 import { VoidButton } from "./VoidButton";
 
 function filterQuery(f: PaymentFilters): string {
@@ -29,18 +31,32 @@ function filterQuery(f: PaymentFilters): string {
 
 export default async function Page({ searchParams }: PageProps<"/admin/payments">) {
   const profile = await requireRole("admin");
-  const f = parsePaymentFilters(await searchParams);
+  const sp = await searchParams;
+  const f = parsePaymentFilters(sp);
   const fq = filterQuery(f);
+  const verifyTab = sp.tab === "verify";
+  const tabClass = (active: boolean) =>
+    cn("inline-flex min-h-11 items-center border-b-2 px-3 text-sm font-medium md:min-h-9", active ? "border-primary text-fg" : "border-transparent text-fg-2 hover:text-fg");
 
   return (
     <AppShell profile={profile} title="Payments">
       <PageHeader title="Payments" description={`Customer collections · ${f.range.label}`} actions={<RefreshStamp at={istTime()} />} />
-      <div className="space-y-4 md:space-y-6">
-        <RangePicker preset={f.range.preset} from={f.range.from} to={f.range.to} />
-        <Suspense key={fq} fallback={<CardSkeleton rows={8} />}>
-          <Register f={f} fq={fq} />
+      <nav aria-label="Payment views" className="mb-4 flex gap-1 border-b border-border">
+        <Link href={`/admin/payments?${fq}`} aria-current={verifyTab ? undefined : "page"} className={tabClass(!verifyTab)}>All payments</Link>
+        <Link href="/admin/payments?tab=verify" aria-current={verifyTab ? "page" : undefined} className={tabClass(verifyTab)}>To verify</Link>
+      </nav>
+      {verifyTab ? (
+        <Suspense fallback={<CardSkeleton rows={8} />}>
+          <ToVerify />
         </Suspense>
-      </div>
+      ) : (
+        <div className="space-y-4 md:space-y-6">
+          <RangePicker preset={f.range.preset} from={f.range.from} to={f.range.to} />
+          <Suspense key={fq} fallback={<CardSkeleton rows={8} />}>
+            <Register f={f} fq={fq} />
+          </Suspense>
+        </div>
+      )}
     </AppShell>
   );
 }
@@ -83,6 +99,11 @@ async function Register({ f, fq }: { f: PaymentFilters; fq: string }) {
           <p className="text-xs text-fg-2">Total collected</p>
           <p className="text-xl font-semibold tracking-tight tabular-nums">{inr(n(data.total))}</p>
         </div>
+        {data.pending_count > 0 && (
+          <Link href="/admin/payments?tab=verify" className="text-[13px] font-medium text-primary hover:underline">
+            {num(data.pending_count)} to verify · {inr0(n(data.pending_total))}
+          </Link>
+        )}
         <ul className="flex flex-wrap gap-1.5" aria-label="Totals by mode">
           {MODES.filter((m) => data.by_mode[m]).map((m) => (
             <li key={m}><Badge>{MODE_LABEL[m]} <span className="tabular-nums">{inr0(n(data.by_mode[m]))}</span></Badge></li>
@@ -119,11 +140,13 @@ async function Register({ f, fq }: { f: PaymentFilters; fq: string }) {
                 <tr className="border-b border-border">
                   <th scope="col" className={cn(thClass, "text-left")}>Date</th>
                   <th scope="col" className={cn(thClass, "text-left")}>Customer</th>
+                  <th scope="col" className={cn(thClass, "text-left")}>Receipt</th>
                   <th scope="col" className={cn(thClass, "text-left")}>Mode</th>
+                  <th scope="col" className={cn(thClass, "text-left")}>Status</th>
                   <th scope="col" className={cn(thClass, "text-left")}>Reference</th>
                   <th scope="col" className={cn(thClass, "text-left")}>Received by</th>
                   <th scope="col" className={cn(thClass, "text-right")}>Amount</th>
-                  <th scope="col" className={cn(thClass, "w-20 text-right")}><span className="sr-only">Actions</span></th>
+                  <th scope="col" className={cn(thClass, "w-40 text-right")}><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -133,14 +156,14 @@ async function Register({ f, fq }: { f: PaymentFilters; fq: string }) {
                     <td className={tdClass}>
                       <Link href={`/customers/${p.customer_id}`} className="block max-w-64 truncate font-medium after:absolute after:inset-0 focus-visible:outline-none group-has-[:focus-visible]:underline" title={p.shop}>{p.shop}</Link>
                     </td>
+                    <td className={cn(tdClass, "text-fg-2 tabular-nums")}>{receiptLabel(p.receipt_no)}</td>
                     <td className={tdClass}><Badge>{MODE_LABEL[p.mode] ?? p.mode}</Badge></td>
+                    <td className={tdClass}><span title={p.void_reason ?? undefined}><PaymentStatusBadge status={p.status} /></span></td>
                     <td className={cn(tdClass, "text-fg-2")}><span className="block max-w-48 truncate" title={p.reference ?? undefined}>{p.reference ?? "—"}</span></td>
                     <td className={cn(tdClass, "text-fg-2")}>{p.received_by ?? "—"}</td>
-                    <td className={cn(tdClass, "text-right font-medium tabular-nums", p.voided_at && "text-fg-2 line-through")}>{inr(n(p.amount))}</td>
+                    <td className={cn(tdClass, "text-right font-medium tabular-nums", p.status !== "cleared" && "text-fg-2", (p.status === "voided" || p.status === "bounced") && "line-through")}>{inr(n(p.amount))}</td>
                     <td className={cn(tdClass, "text-right")}>
-                      {p.voided_at
-                        ? <span title={p.void_reason ?? undefined}><Badge tone="danger">Voided</Badge></span>
-                        : <VoidButton id={p.id} />}
+                      <RowActions p={p} />
                     </td>
                   </tr>
                 ))}
@@ -153,7 +176,7 @@ async function Register({ f, fq }: { f: PaymentFilters; fq: string }) {
                 key={p.id}
                 href={`/customers/${p.customer_id}`}
                 title={p.shop}
-                meta={`${istDateTime(p.received_at)} · ${MODE_LABEL[p.mode] ?? p.mode}${p.received_by ? ` · ${p.received_by}` : ""}${p.voided_at ? " · Voided" : ""}`}
+                meta={`${istDateTime(p.received_at)} · ${MODE_LABEL[p.mode] ?? p.mode}${p.received_by ? ` · ${p.received_by}` : ""}${p.status !== "cleared" ? ` · ${PAY_LABEL[p.status] ?? p.status}` : ""}`}
                 value={inr(n(p.amount))}
                 valueSub={p.reference ?? undefined}
               />
@@ -161,6 +184,54 @@ async function Register({ f, fq }: { f: PaymentFilters; fq: string }) {
           </ul>
         </>
       )}
+    </Card>
+  );
+}
+
+const PAY_LABEL = Object.fromEntries(Object.entries(PAY_STATUS).map(([k, v]) => [k, v.label]));
+
+function RowActions({ p }: { p: PaymentStatusRow }) {
+  if (p.status === "pending_verification") return <VerifyActions id={p.id} cheque={p.mode === "cheque"} />;
+  if (p.status !== "cleared") return null;
+  return (
+    <div className="flex items-center justify-end gap-1">
+      {p.mode === "cheque" && <VerifyActions id={p.id} cheque canVerify={false} />}
+      <VoidButton id={p.id} />
+    </div>
+  );
+}
+
+async function ToVerify() {
+  const rows = await getPendingPayments();
+  if (!rows) return <ErrorState>Could not load pending payments. Refresh to try again.</ErrorState>;
+  if (rows.length === 0) {
+    return <Card><div className="p-4 md:p-5"><EmptyState icon={Wallet} title="Nothing to verify" description="Field collections and cheques awaiting clearance appear here." /></div></Card>;
+  }
+  const total = rows.reduce((s, p) => s + n(p.amount), 0);
+  return (
+    <Card>
+      <CardHeader title={`${num(rows.length)} to verify`} description={`${inr(total)} not yet credited to customer ledgers`} />
+      <ul className="divide-y divide-border">
+        {rows.map((p) => (
+          <li key={p.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between md:px-5">
+            <div className="min-w-0">
+              <Link href={`/customers/${p.customer_id}`} className="block truncate text-sm font-medium hover:underline">{p.shop}</Link>
+              <p className="text-xs text-fg-2 tabular-nums">
+                {receiptLabel(p.receipt_no)} · {istDateTime(p.received_at)}{p.received_by ? ` · ${p.received_by}` : ""}
+              </p>
+              <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-fg-2">
+                <Badge>{MODE_LABEL[p.mode] ?? p.mode}</Badge>
+                {p.reference && <span className="truncate">{p.reference}</span>}
+                {p.cheque_date && <span className="tabular-nums">dated {p.cheque_date}</span>}
+              </p>
+            </div>
+            <div className="flex items-center justify-between gap-3 sm:justify-end">
+              <span className="text-sm font-semibold tabular-nums">{inr(n(p.amount))}</span>
+              <VerifyActions id={p.id} cheque={p.mode === "cheque"} />
+            </div>
+          </li>
+        ))}
+      </ul>
     </Card>
   );
 }

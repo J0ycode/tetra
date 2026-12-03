@@ -68,7 +68,8 @@ const paymentSchema = z.object({
 });
 
 export async function recordPayment(customerId: string, _: string | null, form: FormData): Promise<string | null> {
-  const profile = await requireRole("admin", "salesman");
+  // Salesmen record field collections via /sales/collections (pending admin verification).
+  const profile = await requireRole("admin");
   const parsed = paymentSchema.safeParse({ reference: "", ...Object.fromEntries(form.entries()) });
   if (!parsed.success) return issues(parsed.error);
   if (!z.uuid().safeParse(customerId).success) return "Invalid customer.";
@@ -81,7 +82,8 @@ export async function recordPayment(customerId: string, _: string | null, form: 
 
   revalidatePath(`/customers/${customerId}`);
   revalidatePath("/customers");
-  return "Payment recorded.";
+  revalidatePath("/admin/payments");
+  return parsed.data.mode === "cheque" ? "Cheque recorded. It will be credited once cleared." : "Payment recorded.";
 }
 
 const ledgerSchema = z.object({

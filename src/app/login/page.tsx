@@ -1,12 +1,25 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
 import { Button } from "@/components/ui/Button";
 import { Field, FormError, Input } from "@/components/ui/Field";
 import { login } from "./actions";
 
 export default function LoginPage() {
   const [error, action, pending] = useActionState(login, null);
+  // Shared devices: drop the previous user's offline catalog/customer snapshot (queued orders are kept).
+  useEffect(() => {
+    if (!("indexedDB" in window)) return;
+    const req = indexedDB.open("tetra-offline");
+    // Never create the DB here: an empty v1 DB would skip the offline module's store setup.
+    req.onupgradeneeded = () => req.transaction?.abort();
+    req.onerror = (e) => e.preventDefault();
+    req.onsuccess = () => {
+      const db = req.result;
+      if (db.objectStoreNames.contains("kv")) db.transaction("kv", "readwrite").objectStore("kv").clear();
+      db.close();
+    };
+  }, []);
   return (
     <main className="flex flex-1 flex-col items-center justify-center bg-sidebar px-4 py-10">
       <div className="w-full max-w-[400px]">
