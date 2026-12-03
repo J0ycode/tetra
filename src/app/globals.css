@@ -1,0 +1,116 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-muted: #f6f8fa;
+  --sidebar: #f6f8fa;
+  --hover: #ebeef1;
+  --border: #e3e8ee;
+  --fg: #1a2233;
+  --fg-2: #687385;
+  --fg-muted: #8792a2;
+  --primary: #635bff;
+  --primary-hover: #5851ea;
+  --primary-soft: #f0efff;
+  --primary-fg: #ffffff;
+  --success: #05690d;
+  --warning: #a82c00;
+  --danger: #b3093c;
+  --info: #0055bc;
+  --ring: rgba(99, 91, 255, 0.35);
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #0e1420;
+  --surface: #151c2b;
+  --surface-muted: #1b2333;
+  --sidebar: #121927;
+  --hover: #232c3e;
+  --border: #2a3447;
+  --fg: #e6ebf1;
+  --fg-2: #a3acb9;
+  --fg-muted: #7d8899;
+  --primary: #7a73ff;
+  --primary-hover: #8d87ff;
+  --primary-soft: rgba(122, 115, 255, 0.14);
+  --success: #6fd47c;
+  --warning: #f5b453;
+  --danger: #ff7aa8;
+  --info: #6cb6ff;
+  --ring: rgba(122, 115, 255, 0.5);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-sidebar: var(--sidebar);
+  --color-hover: var(--hover);
+  --color-border: var(--border);
+  --color-fg: var(--fg);
+  --color-fg-2: var(--fg-2);
+  --color-muted: var(--fg-muted);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-fg: var(--primary-fg);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-info: var(--info);
+  --color-ring: var(--ring);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --radius-md: 6px;
+  --radius-card: 8px;
+}
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    font-size: 16px;
+  }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-size: 14px;
+    line-height: 20px;
+    font-feature-settings: "cv11", "ss01";
+  }
+  *,
+  ::before,
+  ::after {
+    border-color: var(--border);
+  }
+  a {
+    text-underline-offset: 2px;
+  }
+  :focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--ring);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
